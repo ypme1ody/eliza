@@ -71,7 +71,7 @@ button.pri:hover:not(:disabled){
 .chat{
   display:flex;
   flex-direction:column;
-  height:580px;
+  height:590px;
   background:var(--panel);
   border:2px solid var(--line);
   border-radius:20px;
@@ -84,11 +84,49 @@ button.pri:hover:not(:disabled){
   padding:18px;
   display:flex;
   flex-direction:column;
-  gap:12px;
+  gap:14px;
   background:#fffafc;
 }
+
+/* ★追加：アバターと吹き出しを横並びにする行コンテナ */
+.msg-row{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  width:100%;
+}
+.msg-row.me{
+  justify-content:flex-end;
+}
+.msg-row.bot{
+  justify-content:flex-start;
+}
+
+/* ★追加：イライザの丸いアバターアイコン枠 */
+.avatar{
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  background:linear-gradient(135deg,#ffe3ee 0%,#ffd0e2 100%);
+  border:2px solid #ff9ec0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:20px;
+  flex-shrink:0;
+  box-shadow:0 2px 6px rgba(255,107,157,0.18);
+  overflow:hidden;
+  user-select:none;
+}
+.avatar img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
 .msg{
-  max-width:82%;
+  max-width:78%;
   padding:10px 14px;
   border-radius:16px;
   font-size:14px;
@@ -97,16 +135,14 @@ button.pri:hover:not(:disabled){
   box-shadow:0 2px 4px rgba(0,0,0,0.03);
 }
 .msg.bot{
-  align-self:flex-start;
   background:#ffffff;
   border:1.5px solid var(--line);
-  border-bottom-left-radius:4px;
+  border-top-left-radius:4px;
 }
 .msg.me{
-  align-self:flex-end;
   background:var(--me-bg);
   border:1.5px solid var(--me-line);
-  border-bottom-right-radius:4px;
+  border-top-right-radius:4px;
 }
 .msg .who{
   display:block;
@@ -121,7 +157,6 @@ button.pri:hover:not(:disabled){
   font-size:13px;
 }
 
-/* ★追加：入力欄の上に配置するクイックリプライ（質問候補チップ） */
 .quick-replies{
   display:flex;
   flex-wrap:wrap;
@@ -129,6 +164,8 @@ button.pri:hover:not(:disabled){
   padding:8px 12px;
   background:#fff7fa;
   border-top:1px solid var(--line);
+  min-height:44px;
+  align-items:center;
 }
 .chip{
   font-size:12px;
@@ -139,12 +176,22 @@ button.pri:hover:not(:disabled){
   color:var(--text);
   cursor:pointer;
   transition:0.15s;
+  animation:chipFadeIn 0.2s ease;
+}
+.chip.answer-chip{
+  border-color:#ff9ec0;
+  background:#fff0f6;
+  font-weight:600;
 }
 .chip:hover:not(:disabled){
   background:var(--panel2);
   border-color:var(--accent);
   color:var(--accent-hover);
   transform:translateY(-1px);
+}
+@keyframes chipFadeIn{
+  from{opacity:0;transform:translateY(3px)}
+  to{opacity:1;transform:translateY(0)}
 }
 
 .form{
@@ -176,7 +223,6 @@ button.pri:hover:not(:disabled){
 <div class="layout">
   <div class="chat">
     <div class="log" id="log"></div>
-    <!-- ★追加：クイックリプライボタンが入る領域 -->
     <div class="quick-replies" id="quickReplies" aria-label="質問候補"></div>
     <form class="form" id="form">
       <input id="inp" autocomplete="off">
@@ -188,217 +234,299 @@ button.pri:hover:not(:disabled){
 
 <script>
 const SCRIPT = {
-  title: '🌸 在校生おしゃべりチャット 🌸',
+  title: '🌸 イライザ風対話システム 🌸',
+  botName: 'イライザ',
+  // ★アバター設定：絵文字でも画像URL（例: './avatar.png'）でも指定可能
+  botAvatar: '👩‍💻',
   greeting: 'こんにちは！情報系学科の3年生です🌷\n授業のことでも大学生活のことでも、気になることがあれば何でも気軽に話しかけてくださいね！',
   placeholder: '話しかけてみましょう（例：数学が苦手です / プログラミング未経験です）',
 
-  // ★追加：ワンタップで送信できる質問候補（ボタン表示ラベルと送信文を分けられるようにしています）
-  quickReplies: [
-    { label: '💻 プログラミング未経験でも大丈夫？', text: 'プログラミング未経験でも大丈夫ですか？' },
-    { label: '📐 数学はどれくらい使う？', text: '数学はどれくらい使いますか？' },
-    { label: '📚 課題やテストの大変さ', text: '課題やテストは大変ですか？' },
-    { label: '🎀 サークルやバイトの両立', text: 'サークルやバイトと授業は両立できますか？' },
-    { label: '🌸 研究室や就職について', text: '研究室や就職について教えてください' },
+  topicQuickReplies: {
+    initial: [
+      { label: '💻 プログラミング未経験でも大丈夫？', text: 'プログラミング未経験でも大丈夫ですか？' },
+      { label: '📐 数学はどれくらい使う？', text: '数学はどれくらい使いますか？' },
+      { label: '📚 課題やテストの大変さ', text: '課題やテストは大変ですか？' },
+      { label: '🎀 サークルやバイトの両立', text: 'サークルやバイトと授業は両立できますか？' },
+      { label: '🌸 研究室や就職について', text: '研究室や就職について教えてください' },
+    ],
+    programming: [
+      { label: '🔰 全くの初心者です', text: 'はい、全くの未経験です' },
+      { label: '🐍 どんな言語を学ぶ？', text: '授業ではどんなプログラミング言語を学びますか？' },
+      { label: '💻 パソコンの選び方', text: '入学時に用意するパソコンについて教えてください' },
+      { label: '🤖 AIや機械学習の授業', text: 'AIや機械学習についても学べますか？' },
+    ],
+    math: [
+      { label: '💦 実は数学が苦手です', text: 'いいえ、実は数学が苦手です' },
+      { label: '✨ 数学は好きな方です', text: 'はい、数学は好きな方です' },
+      { label: '📖 高校の復習はある？', text: '大学に入ってから高校数学の復習はありますか？' },
+      { label: '💻 プログラミングとの関係', text: 'プログラミングでも数学をよく使いますか？' },
+    ],
+    ai: [
+      { label: '📊 データサイエンスに興味', text: 'データサイエンスや分析に興味があります' },
+      { label: '📱 アプリ開発に活かしたい', text: '生成AIを使ったアプリ開発に活かしたいです' },
+      { label: '🔬 研究室でAIをやりたい', text: 'AI系の研究室について教えてください' },
+      { label: '📐 数学の知識は必要？', text: 'AIを学ぶのに数学はどれくらい必要ですか？' },
+    ],
+    workload: [
+      { label: '📝 レポートの頻度は？', text: '課題やレポートの量が気になります' },
+      { label: '⏰ 空きコマの過ごし方', text: '空きコマや1日の時間割はどんな感じですか？' },
+      { label: '🎀 バイトと両立できる？', text: '課題があってもバイトやサークルと両立できますか？' },
+      { label: '🏫 友達と協力できる？', text: '友達と一緒に課題を進めることは多いですか？' },
+    ],
+    balance: [
+      { label: '🎾 サークルについて', text: 'どんなサークルに入っていますか？' },
+      { label: '☕ バイトの頻度', text: '週にどれくらいバイトをしていますか？' },
+      { label: '🚃 通学と一人暮らし', text: '通学か一人暮らしかで迷っています' },
+      { label: '📚 テスト期間の両立', text: 'テスト期間もバイトやサークルはできますか？' },
+    ],
+    career: [
+      { label: '🏢 どんな企業に就職する？', text: '卒業後はどんな企業や職種に就職しますか？' },
+      { label: '🎓 大学院に進む人は多い？', text: '大学院に進学する人はどれくらいいますか？' },
+      { label: '🏅 おすすめの資格', text: '在学中に取っておくと良い資格はありますか？' },
+      { label: '🔬 研究室の選び方', text: '研究室はどのように決まりますか？' },
+    ],
+    admission: [
+      { label: '✍️ 推薦・総合型について', text: '推薦や総合型選抜について気になっています' },
+      { label: '💰 奨学金について', text: '奨学金制度について教えてください' },
+      { label: '🌸 先輩の志望動機', text: 'どうしてこの学科を選んだのですか？' },
+      { label: '🏫 キャンパスの雰囲気', text: 'キャンパスや学食の雰囲気を教えてください' },
+    ],
+    life: [
+      { label: '👭 男女比や友達づくり', text: '男女比や友達づくりについて気になります' },
+      { label: '🍛 学食や図書館について', text: '学食や図書館の使い心地はどうですか？' },
+      { label: '🚃 一人暮らしと実家通い', text: '一人暮らしと実家通いはどちらが多いですか？' },
+      { label: '🎀 サークルやバイト', text: 'サークルやバイトについて教えてください' },
+    ],
+    anxiety: [
+      { label: '🔰 未経験でついていけるか不安', text: 'プログラミング未経験でもついていけるか不安です' },
+      { label: '📐 数学が苦手で心配', text: '数学が苦手なので授業が心配です' },
+      { label: '👭 友達ができるか不安', text: '人見知りなので友達ができるか不安です' },
+      { label: '🌸 先輩はどう乗り越えた？', text: '先輩は入学前の不安をどうやって乗り越えましたか？' },
+    ],
+    study: [
+      { label: '💻 プログラミングの授業', text: 'プログラミングの授業はどんな感じですか？' },
+      { label: '💻 パソコンの用意について', text: 'ノートパソコンはどんなものが必要ですか？' },
+      { label: '📚 課題やテストについて', text: '課題やテストは大変ですか？' },
+      { label: '🌸 志望動機を聞きたい', text: 'どうしてこの学科を選んだのですか？' },
+    ]
+  },
+
+  questionQuickAnswers: [
+    { label: '🙆‍♀️ はい、そうです！', text: 'はい、そうです！', isAnswer: true },
+    { label: '🙅‍♀️ いいえ、違います', text: 'いいえ、そうではないです', isAnswer: true },
+    { label: '🤔 まだ迷っています', text: 'まだ迷っています', isAnswer: true },
   ],
 
-  contextRules: [
+  replyIntents: [
     {
-      pattern: /^(?:はい|うん|ええ|そう|そうです|あります|好き|得意|興味ある|興味あります|もちろん|どちらかというと)[！!。．]?$/,
-      reply: [
+      intent: 'positive',
+      pattern: /^(?:はい|うん|ええ|そう|そうです|あります|好き|大好き|得意|興味ある|興味あります|気になります|気になる|もちろん|どちらかというと|少し好き|ちょっと好き)(?:[！!。．]?)$/,
+      byTopic: {
+        programming: [
+          'プログラミングに興味があるんですね！最初は画面に文字や図形が出るだけでもすごく楽しいですよ✨ どんなものを作ってみたいですか？',
+          'なるほど！何か作ってみたいテーマや、気になっている言語（Pythonなど）はありますか？'
+        ],
+        math: [
+          '数学が好きなのは心強いですね！情報系だと確率・統計や線形代数などがプログラミングとつながって面白いですよ。',
+          'いいですね！数学の考え方があると、アルゴリズムや機械学習の理解もスムーズになりやすいです✨'
+        ],
+        ai: [
+          'AIに興味があるんですね！データ分析や画像認識、生成AIの活用など、今は幅広いテーマが扱われていますよ。',
+          '素敵ですね！AIの仕組みを知りたいですか？それともアプリなどに活かしてみたいですか？'
+        ],
+        balance: [
+          '両立できるか気になりますよね！時間割の組み方次第で週に数日のバイトやサークルも十分楽しめますよ🌷 何かやってみたい活動はありますか？',
+          'いいですね！高校時代に部活やバイトをしていた経験があると、大学でもペースをつかみやすいと思います。'
+        ],
+        career: [
+          '進路や研究に興味があるんですね！3年生後半から研究室配属が始まり、そこから就活や院進に向けて動き出す人が多いです。',
+          'なるほど！将来はエンジニア職や研究職、それとも別の分野も視野に入れていますか？'
+        ]
+      },
+      defaultReply: [
         'そうなんですね！ちなみに、具体的にはどんなところが気になっていますか？',
-        'いいですね！その意欲があれば入学してからも絶対楽しいと思いますよ✨ ほかに聞きたいことはありますか？',
-        'なるほど、そうなんですね。それに関連して、何か不安なことなどはありますか？'
+        'いいですね！その気持ちがあれば入学してからも楽しめると思いますよ✨ ほかに聞きたいことはありますか？'
       ]
     },
     {
-      pattern: /^(?:いいえ|いや|ううん|ない|ありません|苦手|嫌い|興味ない|まだ|特にな|特にない)[！!。．]?$/,
-      reply: [
-        'そうなんですね、正直に教えてくれてありがとうございます！無理に今から決めておく必要はないので大丈夫ですよ🌷',
-        'なるほど！大学に入ってからいろいろ触ってみて興味が湧くことも多いので安心してくださいね。',
-        'わかりました！では、別の話題で気になっていることはありますか？（サークルやバイトなどでも！）'
+      intent: 'negative',
+      pattern: /^(?:いいえ|いや|ううん|ない|ありません|苦手|嫌い|興味ない|まだ|特にな|特にない|あまり好きじゃない|ちょっと苦手|少し苦手|そうではないです)(?:[！!。．]?)$/,
+      byTopic: {
+        math: [
+          '数学が少し苦手なんですね！私も得意というわけではなかったですが、1年生の復習や友達との教え合いで乗り切れましたよ🌷 計算と証明のどちらが苦手ですか？',
+          '大丈夫ですよ！数学が完璧じゃなくても、基礎を押さえれば授業についていけるケースが多いです。'
+        ],
+        programming: [
+          'まだ触ったことがなくても全然大丈夫です！入学してからゼロから始める人がとても多いので安心してくださいね✨',
+          'なるほど！まずはパソコン操作に慣れるところからでも十分スタートできますよ。'
+        ],
+        balance: [
+          'まだ決まっていなくても大丈夫です！大学に入ってから友達に誘われたり、空きコマの過ごし方を見てから決めたりする人も多いですよ😊',
+          '無理に最初から詰め込まなくて大丈夫です！まずは授業のリズムに慣れるのを優先するのもアリです。'
+        ]
+      },
+      defaultReply: [
+        'そうなんですね、正直に教えてくれてありがとうございます！今から全部決まっていなくても大丈夫ですよ🌷',
+        'なるほど！大学に入ってからいろいろ触ってみて興味が湧くことも多いので安心してくださいね。'
       ]
     },
     {
-      pattern: /^(?:わからない|わかりません|迷ってる|どうだろう|うーん|微妙|まあまあ)[！!。．]?$/,
-      reply: [
-        'そうですよね、まだイメージしづらい部分もありますよね。オープンキャンパスの展示なども見てみると雰囲気が掴めると思いますよ！',
-        '今はまだ迷っていて当然だと思います！ゆっくり考えて大丈夫ですよ😊'
+      intent: 'unsure',
+      pattern: /^(?:わからない|わかりません|迷ってる|迷っています|どうだろう|うーん|微妙|まあまあ|どっちも)(?:[！!。．]?)$/,
+      defaultReply: [
+        'そうですよね、まだイメージしづらい部分もありますよね。授業の様子や先輩の話を聞くことで少しずつ見えてくると思いますよ！',
+        '今はまだ迷っていて当然だと思います！気になるところから少しずつ話していきましょう😊'
       ]
     }
   ],
 
   rules: [
-    { name: '苦手', priority: 7, pattern: /([^、。はがも\s]+)(?:が|は|も)(?:苦手|嫌い|できない|無理)/,
+    { name: '苦手', topic: 'study', priority: 7, pattern: /([^、。はがも\s]+)(?:が|は|も)(?:苦手|嫌い|できない|無理)/,
       reply: [
-        '「{0}」が苦手なんですね。入学してから授業についていけるか心配になりますよね。どのあたりが特に苦手ですか？',
-        'さっき「{0}」が苦手とおっしゃっていましたが、大学の授業は基礎から丁寧にやってくれる先生も多いので安心してくださいね🌷'
+        '「{0}」が苦手なんですね。入学してから授業についていけるか気になりますよね。どのあたりが特に苦手ですか？',
+        '「{0}」が苦手でも、大学の授業は基礎から丁寧にやってくれる先生も多いので安心してくださいね🌷'
       ] },
-    { name: '好き・得意', priority: 7, pattern: /([^、。はがも\s]+)(?:が|は)(?:好き|得意)/,
+    { name: '好き・得意', topic: 'study', priority: 7, pattern: /([^、。はがも\s]+)(?:が|は)(?:好き|得意)/,
       reply: [
         '「{0}」が好きなんですね！好きなことがあるのは大きな強みになりますよ✨ どんなところが好きですか？',
-        '「{0}」が得意なら、この学科の演習でもきっと活躍できますよ！'
+        '「{0}」が得意なら、この学科の演習でもきっと活かせますよ！'
       ] },
-    { name: '難しい', priority: 5, pattern: /([^、。はがも\s]+)(?:は|って|が)(?:難しい|むずかしい|大変|きつい)/,
+    { name: '難しい', topic: 'study', priority: 5, pattern: /([^、。はがも\s]+)(?:は|って|が)(?:難しい|むずかしい|大変|きつい)/,
       reply: [
         '確かに「{0}」は最初は難しく感じますよね。私も1年生のときは友達と教え合ってなんとか乗り切りました！',
-        '「{0}」の大変さ、よくわかります。でも一人で抱え込まずに先輩やTA（ティーチングアシスタント）に質問できる環境があるので大丈夫ですよ。'
+        '「{0}」の大変さ、よくわかります。友達と相談したり質問したりしながら進めると理解しやすくなりますよ。'
       ] },
-    { name: '夢・目標', priority: 7, pattern: /(?:夢|目標|なりたい)(?:は|が)?(.+)/,
+    { name: '夢・目標', topic: 'career', priority: 7, pattern: /(?:夢|目標|なりたい)(?:は|が)?(.+)/,
       reply: [
         '「{0}」という目標、すごく素敵ですね！どうしてそう思うようになったんですか？',
-        'その目標に向かって頑張れる環境は整っていると思いますよ。応援しています✨'
+        'その目標に向かって学べる環境は整っていると思いますよ。応援しています✨'
       ] },
-
-    { name: '不安', priority: 8, pattern: /(?:不安|心配|ついていけ|自信がな|やっていけ)/,
+    { name: '不安', topic: 'anxiety', priority: 8, pattern: /(?:不安|心配|ついていけ|自信がな|やっていけ)/,
       reply: [
         'その気持ち、すごくわかります。私も入学前は同じように不安でした。特にどんなところが一番心配ですか？',
-        '不安になるのは真剣に考えている証拠ですよ。入学後のサポート体制もしっかりしているので、少しずつ慣れていけば大丈夫です🌷'
+        '不安になるのは真剣に考えている証拠ですよ。少しずつ慣れていけば大丈夫です🌷'
       ] },
-    { name: '迷い', priority: 7, pattern: /(?:迷って|迷う|悩んで|悩む|決められ)/,
+    { name: '迷い', topic: 'anxiety', priority: 7, pattern: /(?:迷って|迷う|悩んで|悩む|決められ)/,
       reply: [
         '進路は迷いますよね。ほかの学科と比べて迷っていますか？それとも、ほかの大学と迷っていますか？',
         'たくさん悩んで決めた方が、入学してから納得感がありますよね。決め手になりそうなポイントはありますか？'
       ] },
-
-    { name: '未経験', priority: 8, pattern: /(?:未経験|初心者|やったことな|やったことがな|経験がな|触ったことな|触ったことがな)/,
+    { name: '未経験', topic: 'programming', priority: 8, pattern: /(?:未経験|初心者|やったことな|やったことがな|経験がな|触ったことな|触ったことがな)/,
       reply: [
         '未経験でも全然大丈夫です！私の学年も半分くらいは初心者からのスタートでした。1年生の授業は本当に基礎からなので安心してください✨',
-        '最初はみんな初心者なので気負わなくて大丈夫ですよ！パソコンの基本操作ができれば問題ありません。'
+        '最初はみんな初心者なので気負わなくて大丈夫ですよ！今は何か気になっている分野はありますか？'
       ] },
-    { name: '数学', priority: 6, pattern: /(?:数学|数Ⅲ|数III|数3|微分|積分|線形代数|統計)/,
+    { name: '数学', topic: 'math', priority: 6, pattern: /(?:数学|数Ⅲ|数III|数3|微分|積分|線形代数|統計)/,
       reply: [
-        '数学は正直けっこう使います。でも1年生で高校の復習から入るクラスもあるので、苦手でもなんとかなりましたよ。数学は好きですか？',
+        '数学は情報系の基礎としてけっこう使います。でも1年生で高校の復習から入る授業もあるので、苦手でもなんとかなりましたよ。数学は好きですか？',
         '情報系の数学は、プログラミングと結びつくと「なるほど！」と面白くなる瞬間がありますよ。'
       ] },
-    { name: 'プログラミング', priority: 6, pattern: /(?:プログラミング|プログラム|コード|Python|パイソン|Java|C言語)/,
+    { name: 'プログラミング', topic: 'programming', priority: 6, pattern: /(?:プログラミング|プログラム|コード|Python|パイソン|Java|C言語|言語)/,
       reply: [
-        '1年生ではPythonから始めました。最初は簡単なゲームを作ったりして、けっこう楽しかったです。プログラミングに触れたことはありますか？',
-        'コードが自分の思った通りに動いたときはすごく達成感がありますよ✨'
+        '1年生ではPythonなどから始めて、少しずつ仕組みを学んでいきます。最初は簡単なプログラムが動くだけでも楽しいですよ！プログラミングに触れたことはありますか？',
+        '自分の書いたコードが思った通りに動いたときはすごく達成感がありますよ✨'
       ] },
-    { name: 'AI', priority: 6, pattern: /(?:AI|人工知能|機械学習|ChatGPT|生成AI|データサイエンス)/,
+    { name: 'AI', topic: 'ai', priority: 6, pattern: /(?:AI|人工知能|機械学習|ChatGPT|生成AI|データサイエンス)/,
       reply: [
-        'AIの授業は3年生から本格的になります。私も今ちょうど機械学習の授業を取っていますよ。AIのどんなところに興味がありますか？',
-        '最近だと生成AIを活用したアプリ開発の演習なども人気がありますよ！'
+        'AIやデータサイエンスは、基礎を学んだあとに演習や研究で本格的に扱っていきます。AIのどんなところに興味がありますか？',
+        'データ分析やアプリ開発など、応用先が広いのも面白いところです！'
       ] },
-    { name: '授業', priority: 4, pattern: /(?:授業|講義|カリキュラム|勉強|学べ|学ぶ|習う)/,
+    { name: '課題・テスト', topic: 'workload', priority: 6, pattern: /(?:課題|レポート|宿題|提出|テスト|試験|単位|留年|成績|GPA)/,
       reply: [
-        '1年生は基礎の授業が中心で、2年生から実験や演習が増えます。特に気になる分野はありますか？',
-        '実践的なグループワークが多いのがこの学科の特徴ですね。'
+        '課題やテストは計画的に進めれば乗り切れる範囲のことが多いです。空きコマを使ったり友達と一緒に進めたりすると負担が減りますよ。量の面が気になりますか？',
+        '毎回授業に出て課題をコツコツこなしていくのが、単位や成績を安定させる一番の近道です！'
       ] },
-    { name: '課題', priority: 5, pattern: /(?:課題|レポート|宿題|提出)/,
+    { name: '授業', topic: 'study', priority: 4, pattern: /(?:授業|講義|カリキュラム|勉強|学べ|学ぶ|習う)/,
       reply: [
-        '課題は週に2〜3個くらいです。忙しい週もありますが、友達と図書館で一緒にやると乗り切れます。課題の量が気になりますか？',
-        '計画的に進めれば、バイトやサークルと両立できるくらいの量ですよ！'
+        '1年生は基礎の授業が中心で、学年が上がるにつれて演習や専門科目が増えていきます。特に気になる分野はありますか？',
+        '講義だけでなく、実際に手を動かす演習があるのが情報系の特徴です。'
       ] },
-    { name: 'テスト', priority: 5, pattern: /(?:テスト|試験|単位|留年|成績|GPA)/,
+    { name: '研究室', topic: 'career', priority: 5, pattern: /(?:研究室|ゼミ|卒研|卒業研究|卒論|研究)/,
       reply: [
-        'テストは学期末にまとめてある授業が多いです。毎回出席して課題を出していれば、単位はちゃんと取れますよ。',
-        '過去問の情報交換などもあるので、友達ができるとテスト勉強も心強いです！'
+        '研究室では自分のテーマを決めて、指導を受けながら深く調べていきます。どんな研究テーマに興味がありますか？',
+        '興味のある分野がはっきりしてくると、研究もぐっと楽しくなりますよ！'
       ] },
-    { name: '研究室', priority: 5, pattern: /(?:研究室|ゼミ|卒研|卒業研究|卒論|研究)/,
+    { name: 'PC', topic: 'study', priority: 6, pattern: /(?:パソコン|PC|ノートPC|Mac|マック|Windows)/,
       reply: [
-        '研究室は3年生の後半に決まります。私は今ちょうど、どこにしようか迷っているところです。どんな研究に興味がありますか？',
-        '先生との距離が近い研究室が多いので、研究生活は楽しそうですよ！'
+        '入学時にノートパソコンを用意するケースが多いです。推奨スペックなどの案内が出てから準備すると安心ですよ。今、自分のパソコンは持っていますか？',
+        'OSの違いよりも、必要なスペックや容量を満たしているかを確認するのがポイントです！'
       ] },
-    { name: 'PC', priority: 6, pattern: /(?:パソコン|PC|ノートPC|Mac|マック|Windows)/,
+    { name: '資格', topic: 'career', priority: 5, pattern: /(?:資格|検定|基本情報|ITパスポート)/,
       reply: [
-        '入学時にノートパソコンを用意します。スペックの目安は入学前に案内がありますよ。今、自分のパソコンは持っていますか？',
-        'WindowsでもMacでも大丈夫な授業が多いですが、推奨スペックの案内を見てから買うのがおすすめです！'
+        '基本情報技術者試験などを目指す人もいます。授業の復習とあわせて挑戦しやすい資格ですよ。何か取ってみたい資格はありますか？',
+        '資格勉強をすると、授業で習う知識の整理にも役立ちます！'
       ] },
-    { name: '資格', priority: 5, pattern: /(?:資格|検定|基本情報|ITパスポート)/,
+    { name: '志望動機', topic: 'study', priority: 7, pattern: /(?:なんで|なぜ|どうして).*(?:選|決め|入っ|来)/,
       reply: [
-        '基本情報技術者試験を受ける人が多いです。私は2年生のときに取りました。何か資格を取りたいと思っていますか？',
-        '資格取得を支援する講座や、受験料の補助制度もありますよ！'
+        'ものづくりの仕組みやデータを扱う力を身につけたかったのがきっかけでした。あなたは、どうしてこの分野が気になったんですか？',
+        '実際の授業内容や先輩の話を聞いて、自分に合いそうだと感じたのが大きかったです🌸'
       ] },
-    { name: '志望動機', priority: 7, pattern: /(?:なんで|なぜ|どうして).*(?:選|決め|入っ|来)/,
+    { name: '就職・進路', topic: 'career', priority: 6, pattern: /(?:就職|就活|仕事|企業|進路|将来|エンジニア|大学院|院進|修士|進学)/,
       reply: [
-        '私は高校のときにゲームを作ってみたくて、プログラミングを本格的に学べるところを探していました。あなたは、どうしてこの学科が気になったんですか？',
-        'オープンキャンパスに来たときの先輩たちの雰囲気が良かったのも決め手でした🌸'
+        '進路としてはIT・情報通信系をはじめ、メーカーや研究機関、大学院進学などさまざまです。将来やってみたいことや興味のある分野はありますか？',
+        '大学生活の中でいろいろな経験をしてから、自分の進路をじっくり固めていく人も多いですよ！'
       ] },
-
-    { name: '就職', priority: 6, pattern: /(?:就職|就活|仕事|企業|進路|将来|エンジニア)/,
+    { name: '入試', topic: 'admission', priority: 6, pattern: /(?:入試|受験|推薦|面接|共通テスト|総合型|AO|過去問|倍率)/,
       reply: [
-        '先輩たちは、IT企業のエンジニアや、メーカー、公務員などいろいろな道に進んでいます。将来やってみたい仕事はありますか？',
-        'キャリアセンターのサポートが手厚いので、就活も安心感がありますよ。'
+        '入試方式によって求められる対策が変わるので、募集要項や入試情報を早めに確認しておくのがおすすめです。どの方式を考えていますか？',
+        '受験勉強は大変だと思いますが、基礎固めを丁寧に続けることが大切です🌷'
       ] },
-    { name: '大学院', priority: 6, pattern: /(?:大学院|院進|修士|進学)/,
+    { name: 'お金', topic: 'admission', priority: 8, pattern: /(?:学費|授業料|奨学金|お金|費用|入学金)/,
       reply: [
-        '研究を続けたい人は大学院に進みます。私の研究室の先輩も何人か進学していますよ。大学院にも興味がありますか？',
-        '情報系は大学院に進んで専門性を高める人もけっこう多いですね。'
+        '学費や奨学金については正確な制度確認が大切なので、大学の公式案内や相談窓口で確認してみてくださいね。奨学金制度を利用する人もいますよ。',
+        '給付型や貸与型などいくつか種類があるので、条件などを早めに調べておくと安心です。'
       ] },
-    { name: '入試', priority: 6, pattern: /(?:入試|受験|推薦|面接|共通テスト|総合型|AO|過去問|倍率)/,
+    { name: '両立・サークル・バイト', topic: 'balance', priority: 6, pattern: /(?:両立|サークル|部活|クラブ|バイト|アルバイト)/,
       reply: [
-        '入試の詳しいことは、入試相談ブースで教えてもらえます。私の体験談でよければ話せますよ。どの入試方式を考えていますか？',
-        '受験勉強は大変だと思いますが、体調に気をつけて頑張ってくださいね🌷'
+        '授業とサークルやバイトの両立は、時間割の組み方やスケジュールの立て方で十分可能ですよ！興味のあるサークルややってみたいバイトはありますか？',
+        '最初は週1〜2回など無理のないペースから始めて、授業の感覚をつかんでいくのがおすすめです🌸'
       ] },
-    { name: 'お金', priority: 8, pattern: /(?:学費|授業料|奨学金|お金|費用|入学金)/,
+    { name: '通学・生活', topic: 'life', priority: 5, pattern: /(?:一人暮らし|下宿|寮|通学|実家|電車|通う|時間割|一日|1日|何時|空きコマ|全休)/,
       reply: [
-        'お金のことは大事なので、正確な情報を入試課のブースで聞いてみてください。奨学金を使っている友達もけっこういますよ。',
-        '大学独自の給付型奨学金などもあるので、ぜひパンフレットや相談ブースで確認してみてくださいね。'
+        '通学時間や空きコマの過ごし方は人それぞれですが、空きコマに課題を進めると帰宅後の時間が作りやすいですよ。通学や生活面で気になっていることはありますか？',
+        '高校とは時間割の自由度が違うので、自分のペースを作れると生活しやすくなります！'
       ] },
-
-    { name: 'サークル', priority: 5, pattern: /(?:サークル|部活|クラブ)/,
+    { name: '友達・人間関係', topic: 'life', priority: 5, pattern: /(?:友達|友人|人間関係|仲間|知り合い|女子|男子|男女比)/,
       reply: [
-        '私はプログラミングサークルとフットサルサークルに入っています。サークルは数がたくさんあって、選ぶのが楽しいですよ。高校では何部ですか？',
-        '文化系から運動系まで本当にいろいろあるので、新歓期間にいくつか見学してみるのがおすすめです！'
+        '入学当初のオリエンテーションや授業のグループワーク、サークルなどで少しずつ顔見知りや友達が増えていきますよ。人見知りする方ですか？',
+        '共通の話題があると自然と話しやすくなるので、まずは気軽に挨拶から始めてみてくださいね🌷'
       ] },
-    { name: 'バイト', priority: 5, pattern: /(?:バイト|アルバイト)/,
+    { name: '施設・キャンパス', topic: 'life', priority: 4, pattern: /(?:学食|食堂|ランチ|キャンパス|施設|図書館|カフェ)/,
       reply: [
-        '私は週2回、塾の講師のバイトをしています。授業との両立はできていますよ。バイトでやってみたい仕事はありますか？',
-        '飲食店やアパレル、IT系の長期インターンをしている友達もいますよ！'
+        '学食や図書館、自習スペースなどは日常的によく使われる場所です。キャンパスライフで楽しみにしていることはありますか？',
+        '落ち着いて作業できる場所を見つけておくと、課題や勉強がはかどりますよ！'
       ] },
-    { name: '通学', priority: 5, pattern: /(?:一人暮らし|下宿|寮|通学|実家|電車|通う)/,
+    { name: '学年', topic: 'life', priority: 4, pattern: /(?:何年生|学年|どこ出身|出身)/,
       reply: [
-        '私は実家から電車で1時間かけて通っています。一人暮らしの友達も多いですよ。通学か一人暮らしか、どちらを考えていますか？',
-        '大学の近くに住むと、空きコマに一度家に帰れるのが便利だと一人暮らしの友達が言っていました！'
+        '今は授業や研究、進路などを意識しながら過ごしています。あなたは今、高校何年生ですか？',
+        '学年によって意識することが変わっていくのも面白いですよ。'
       ] },
-    { name: '友達', priority: 5, pattern: /(?:友達|友人|人間関係|仲間|知り合い)/,
+    { name: '挨拶', topic: null, priority: 2, pattern: /^(?:こんにちは|こんばんは|はじめまして|おはよう|よろしく|お願いします)[！!。．]?$/,
       reply: [
-        '入学してすぐのオリエンテーションや、1年生のグループ演習で自然と友達ができました。人見知りする方ですか？',
-        '同じ趣味やゲームの話題で仲良くなる人が多いので、すぐ打ち解けられると思いますよ🌸'
-      ] },
-    { name: '学食', priority: 4, pattern: /(?:学食|食堂|ランチ|キャンパス|施設|図書館|カフェ)/,
-      reply: [
-        '学食のおすすめはカレーです！安くて量も多いですよ。今日はもう学食に行ってみましたか？',
-        '図書館は自習スペースが広くて、テスト前によく利用しています！'
-      ] },
-    { name: '男女比', priority: 5, pattern: /(?:女子|男子|男女比|女の子|男の子)/,
-      reply: [
-        '情報系なので男子の方が多いですが、女子も増えてきていて、私の学年は2割くらいです。そこは気になりますか？',
-        '女子学生同士のコミュニティやイベントもあるので、すぐに仲良くなれますよ🌷'
-      ] },
-    { name: '学年', priority: 4, pattern: /(?:何年生|学年|どこ出身|出身)/,
-      reply: [
-        '私は3年生です。今は研究室選びの時期で、ちょっとそわそわしています。あなたは今、高校何年生ですか？',
-        'いろんな地域から学生が集まっているので、地元の話を聞くのも楽しいですよ。'
-      ] },
-
-    { name: '挨拶', priority: 2, pattern: /(?:こんにちは|こんばんは|はじめまして|おはよう|よろしく)/,
-      reply: [
-        'こんにちは！来てくれてありがとうございます🌸 学科の勉強のことと大学生活のこと、どちらから聞きたいですか？',
+        'こんにちは！来てくれてありがとうございます🌸 勉強のことでも大学生活のことでも、気になることから気軽に話しかけてくださいね。',
         'よろしくお願いします！何でも気軽に聞いてくださいね。'
       ] },
-    { name: '感謝', priority: 3, pattern: /(?:ありがとう|参考になり|助かり)/,
+    { name: '感謝', topic: null, priority: 3, pattern: /(?:ありがとう|参考になり|助かり)/,
       reply: [
         'どういたしまして！少しでも参考になったならうれしいです✨ ほかに聞きたいことはありますか？',
         'いえいえ！また気になることがあればいつでも聞いてくださいね。'
       ] },
-    { name: '別れ', priority: 4, pattern: /(?:さようなら|失礼します|また来ます|バイバイ|では)/,
+    { name: '別れ', topic: null, priority: 4, pattern: /^(?:さようなら|失礼します|また来ます|バイバイ|では|おつかれさまでした)[！!。．]?$/,
       reply: [
-        '今日は来てくれてありがとうございました！春にキャンパスで会えるのを楽しみにしています🌸',
-        'ありがとうございました！オープンキャンパス、楽しんでいってくださいね！'
+        'お話ししてくれてありがとうございました！気になることが出てきたら、いつでもまた話しかけてくださいね🌸',
+        'ありがとうございました！応援しています🌷'
       ] },
-    { name: '一般質問', priority: 1, pattern: /[?？]|(?:ですか|ますか)$/,
+    { name: '一般質問', topic: null, priority: 1, pattern: /[?？]|(?:ですか|ますか|でしょうか)$/,
       reply: [
         'いい質問ですね！もう少し具体的に、どんなことが知りたいか教えてもらえますか？',
-        'なるほど、それについては授業のことですか？それとも大学生活のことですか？'
+        'なるほど、それについては勉強や授業のことですか？それとも大学生活や進路のことですか？'
       ] },
   ],
 
   fallbacks: [
     'なるほど！それについては、具体的にどんなところが気になっていますか？',
-    'そうなんですね。たとえば授業、サークル、通学、就職……この中だとどれが一番気になりますか？',
-    'くわしいことはブースの先生やパンフレットでも確認できますよ。ほかに私に聞いてみたいことはありますか？',
+    'そうなんですね。たとえばプログラミング、数学、課題、両立、進路など……どのあたりが気になりますか？',
+    'もう少し詳しく教えてもらえると、それに合わせたお話しができますよ！ほかに気になることはありますか？',
   ],
 };
 </script>
@@ -412,8 +540,10 @@ class Eliza {
 
   reset() {
     this.used = new Map();
+    this.usedChips = new Set();
     this.fallbackCount = 0;
     this.lastBotWasQuestion = false;
+    this.currentTopic = null;
   }
 
   normalize(text) {
@@ -427,6 +557,21 @@ class Eliza {
     return text
       .replace(/^(?:私|わたし|僕|ぼく|俺)(?:は|が|の|も)/, '')
       .trim();
+  }
+
+  matchReplyIntent(text) {
+    if (!this.lastBotWasQuestion || !this.script.replyIntents) return null;
+    if (text.length > 18) return null;
+
+    for (const rIntent of this.script.replyIntents) {
+      if (rIntent.pattern.test(text)) {
+        if (this.currentTopic && rIntent.byTopic && rIntent.byTopic[this.currentTopic]) {
+          return this.pick(rIntent.byTopic[this.currentTopic], rIntent.byTopic[this.currentTopic]);
+        }
+        return this.pick(rIntent, rIntent.defaultReply);
+      }
+    }
+    return null;
   }
 
   findMatches(text) {
@@ -445,16 +590,13 @@ class Eliza {
 
   respond(rawText) {
     const text = this.normalize(rawText);
+    this.usedChips.add(text);
     let replyText = '';
 
-    if (this.lastBotWasQuestion && this.script.contextRules && text.length <= 12) {
-      for (const cRule of this.script.contextRules) {
-        if (cRule.pattern.test(text)) {
-          replyText = this.pick(cRule, cRule.reply);
-          this.lastBotWasQuestion = /[?？]$/.test(replyText);
-          return replyText;
-        }
-      }
+    const intentReply = this.matchReplyIntent(text);
+    if (intentReply) {
+      this.lastBotWasQuestion = /[?？]$/.test(replyText = intentReply);
+      return replyText;
     }
 
     const hits = this.findMatches(text);
@@ -462,6 +604,9 @@ class Eliza {
       replyText = this.fallback();
     } else {
       const { rule, match } = hits[0];
+      if (rule.topic) {
+        this.currentTopic = rule.topic;
+      }
       const template = this.pick(rule, rule.reply);
       const rawCaptured = (match[1] ?? match[0]).trim();
       const captured = this.reflect(rawCaptured);
@@ -470,6 +615,38 @@ class Eliza {
 
     this.lastBotWasQuestion = /[?？]$/.test(replyText);
     return replyText;
+  }
+
+  getSuggestedReplies() {
+    const map = this.script.topicQuickReplies || {};
+    const topicKey = (this.currentTopic && map[this.currentTopic]) ? this.currentTopic : 'initial';
+    const topicChips = (map[topicKey] || []).filter(item => !this.usedChips.has(item.text));
+
+    const result = [];
+
+    if (this.lastBotWasQuestion && this.currentTopic && this.script.questionQuickAnswers) {
+      const answers = this.script.questionQuickAnswers.slice(0, 2);
+      result.push(...answers);
+    }
+
+    for (const chip of topicChips) {
+      if (result.length >= 4) break;
+      if (!result.some(r => r.text === chip.text)) {
+        result.push(chip);
+      }
+    }
+
+    if (result.length < 4 && topicKey !== 'initial') {
+      const fallbackChips = (map.initial || []).filter(
+        item => !this.usedChips.has(item.text) && !result.some(r => r.text === item.text)
+      );
+      for (const chip of fallbackChips) {
+        if (result.length >= 4) break;
+        result.push(chip);
+      }
+    }
+
+    return result;
   }
 
   pick(key, reply) {
@@ -513,7 +690,7 @@ function setControlsDisabled(disabled) {
 
 function renderQuickReplies() {
   $quickReplies.innerHTML = '';
-  const list = SCRIPT.quickReplies || [];
+  const list = eliza.getSuggestedReplies();
   if (list.length === 0) {
     $quickReplies.style.display = 'none';
     return;
@@ -521,29 +698,51 @@ function renderQuickReplies() {
   $quickReplies.style.display = 'flex';
 
   list.forEach(item => {
-    const label = typeof item === 'string' ? item : item.label;
-    const text = typeof item === 'string' ? item : (item.text || item.label);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'chip';
-    btn.textContent = label;
+    btn.className = item.isAnswer ? 'chip answer-chip' : 'chip';
+    btn.textContent = item.label;
+    btn.disabled = isReplying;
     btn.addEventListener('click', () => {
-      if (!isReplying) sendUserMessage(text);
+      if (!isReplying) sendUserMessage(item.text);
     });
     $quickReplies.appendChild(btn);
   });
 }
 
+// ★修正：イライザの発言行には左側に丸いアバターアイコンを添える
 function addMessage(who, text) {
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + who;
+
+  if (who === 'bot') {
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    const av = SCRIPT.botAvatar || '🌸';
+    // 画像パス（httpや./、data:など）ならimgタグ、そうでなければ絵文字を表示
+    if (/^(?:https?:\/\/|\.\/|\.\.\/|\/|data:image\/)/.test(av)) {
+      const img = document.createElement('img');
+      img.src = av;
+      img.alt = '';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = av;
+    }
+    row.appendChild(avatar);
+  }
+
   const div = document.createElement('div');
   div.className = 'msg ' + who;
   const name = document.createElement('span');
   name.className = 'who';
-  name.textContent = who === 'me' ? 'あなた' : '🌸 在校生先輩';
+  name.textContent = who === 'me' ? 'あなた' : (SCRIPT.botName || 'イライザ');
   div.append(name, text);
-  $log.appendChild(div);
+
+  row.appendChild(div);
+  $log.appendChild(row);
   $log.scrollTop = $log.scrollHeight;
-  return div;
+  return { row, bubble: div };
 }
 
 function sendUserMessage(text) {
@@ -554,14 +753,15 @@ function sendUserMessage(text) {
   setControlsDisabled(true);
 
   const reply = eliza.respond(trimmed);
-  const typingDiv = addMessage('bot', '入力中...');
-  typingDiv.classList.add('typing');
+  const typing = addMessage('bot', '入力中...');
+  typing.bubble.classList.add('typing');
 
   const delay = Math.min(800, 300 + reply.length * 8);
   setTimeout(() => {
-    typingDiv.remove();
+    typing.row.remove();
     addMessage('bot', reply);
     setControlsDisabled(false);
+    renderQuickReplies();
     $input.focus();
   }, delay);
 }
@@ -572,6 +772,7 @@ function start() {
   setControlsDisabled(false);
   addMessage('bot', SCRIPT.greeting);
   eliza.lastBotWasQuestion = /[?？]$/.test(SCRIPT.greeting);
+  renderQuickReplies();
 }
 
 $form.addEventListener('submit', e => {
@@ -583,7 +784,6 @@ $form.addEventListener('submit', e => {
 });
 
 $resetBtn.addEventListener('click', start);
-renderQuickReplies();
 start();
 </script>
 </body>
